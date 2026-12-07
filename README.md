@@ -46,8 +46,8 @@ python3 patch_zh.py --install "D:\software\lmstudio\LM Studio"
 ### 方式二：直接用仓库源码
 
 ```bash
-git clone https://github.com/lingview/lmstudio-zh-path.git
-cd lmstudio-zh-path
+git clone https://github.com/lingview/lmstudio-zh-patch.git
+cd lmstudio-zh-patch
 python src/patch_zh.py --install "<安装目录>"
 ```
 
