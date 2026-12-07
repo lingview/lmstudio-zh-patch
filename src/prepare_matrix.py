@@ -67,7 +67,7 @@ def main():
 
     out = os.environ['GITHUB_OUTPUT']
     with open(out, 'a', encoding='utf-8') as f:
-        f.write('matrix=%s\n' % json.dumps(matrix))
+        f.write('matrix=%s\n' % json.dumps({'include': matrix}))
         f.write('app_version=%s\n' % app_version)
         f.write('tag=%s\n' % tag)
         f.write('skip=%s\n' % skip)
