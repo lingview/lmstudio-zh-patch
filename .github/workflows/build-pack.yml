@@ -1,0 +1,275 @@
+name: build-pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'LM Studio 安装包 tag，例如 0.4.29-2'
+        required: true
+      platforms:
+        description: '逗号分隔：win,mac,linux'
+        default: 'win,mac,linux'
+      publish:
+        description: '是否创建 GitHub Release 并更新 versions.json'
+        type: boolean
+        default: true
+      force:
+        description: 'versions.json 已存在该版本时仍重新构建'
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-pack-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONIOENCODING: utf-8
+  PIP_DISABLE_PIP_VERSION_CHECK: '1'
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      app_version: ${{ steps.m.outputs.app_version }}
+      tag: ${{ steps.m.outputs.tag }}
+      skip: ${{ steps.m.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        shell: bash
+        env:
+          TAG_INPUT: ${{ github.event.inputs.version }}
+          PLATFORMS: ${{ github.event.inputs.platforms }}
+          FORCE: ${{ github.event.inputs.force }}
+          REF_NAME: ${{ github.ref_name }}
+        run: python3 src/prepare_matrix.py
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    runs-on: ${{ matrix.runs_on }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Cache installer
+        uses: actions/cache@v4
+        with:
+          path: cache
+          key: lm-${{ matrix.family }}-${{ matrix.tag }}
+
+      - name: Download installer (win)
+        if: matrix.family == 'win'
+        shell: pwsh
+        env:
+          URL: ${{ matrix.url }}
+          FILE: ${{ matrix.file }}
+        run: |
+          New-Item -ItemType Directory -Force -Path cache | Out-Null
+          $out = "cache/$env:FILE"
+          if (-not (Test-Path $out)) {
+            curl.exe -L --fail --retry 3 --retry-delay 5 -o $out $env:URL
+          }
+          Get-Item $out | Select-Object Name, Length | Format-Table
+
+      - name: Download installer (mac/linux)
+        if: matrix.family != 'win'
+        shell: bash
+        env:
+          URL: ${{ matrix.url }}
+          FILE: ${{ matrix.file }}
+        run: |
+          mkdir -p cache
+          if [ ! -f "cache/$FILE" ]; then
+            curl -L --fail --retry 3 --retry-delay 5 -o "cache/$FILE" "$URL"
+          fi
+          ls -l "cache/$FILE"
+
+      - name: Extract (win)
+        if: matrix.family == 'win'
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force ext, app -ErrorAction SilentlyContinue
+          7z x "cache\${{ matrix.file }}" -o"ext" -y | Out-Null
+          $seven = Get-ChildItem -Recurse ext -Filter *.7z | Select-Object -First 1
+          if ($seven) { 7z x $seven.FullName -o"app" -y | Out-Null }
+          $root = (python src/find_app_root.py .).Trim()
+          if (-not $root) { throw 'app root not found' }
+          "APP_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Output "APP_ROOT=$root"
+
+      - name: Extract (mac)
+        if: matrix.family == 'mac'
+        shell: bash
+        run: |
+          rm -rf mnt app
+          mkdir -p mnt app
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mnt" "cache/${{ matrix.file }}"
+          cp -R "mnt/LM Studio.app" "app/"
+          hdiutil detach "$PWD/mnt"
+          ROOT=$(python3 src/find_app_root.py app)
+          echo "APP_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "APP_ROOT=$ROOT"
+
+      - name: Extract (linux)
+        if: matrix.family == 'linux'
+        shell: bash
+        run: |
+          chmod +x "cache/${{ matrix.file }}"
+          rm -rf squashfs-root
+          "cache/${{ matrix.file }}" --appimage-extract > /dev/null
+          ROOT=$(python3 src/find_app_root.py squashfs-root)
+          echo "APP_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "APP_ROOT=$ROOT"
+
+      - name: Apply patch
+        shell: bash
+        run: |
+          mkdir -p dist/meta
+          python src/patch_zh.py --install "$APP_ROOT" \
+            --expect-version "${{ matrix.app_version }}" \
+            --no-backup --json-report dist/meta/patch.json
+
+      - name: Verify i18n
+        shell: bash
+        run: python src/verify.py --install "$APP_ROOT" --json-report dist/meta/verify.json
+
+      - name: Syntax check
+        shell: bash
+        run: node --check "$APP_ROOT/resources/app/.webpack/renderer/main_window.js"
+
+      - name: Coverage scan
+        shell: bash
+        run: python src/scan.py --install "$APP_ROOT" --json-report dist/meta/scan.json --limit 40
+
+      - name: Collect meta
+        shell: bash
+        run: |
+          python src/collect_meta.py --platform "${{ matrix.platform }}" \
+            --patch dist/meta/patch.json --verify dist/meta/verify.json \
+            --scan dist/meta/scan.json -o "dist/metas/${{ matrix.platform }}.json"
+          cat "dist/metas/${{ matrix.platform }}.json" | head -40
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metas-${{ matrix.platform }}
+          path: dist/metas/${{ matrix.platform }}.json
+          if-no-files-found: error
+
+  package:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    outputs:
+      pack_file: ${{ steps.pack.outputs.pack_file }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: metas-*
+          merge-multiple: true
+          path: dist/metas
+
+      - name: Build pack
+        id: pack
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.app_version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          export BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          python src/make_pack.py --version "$VERSION" --tag "$TAG" --metas dist/metas --out dist
+          KEY=${VERSION//+/_}
+          echo "pack_file=dist/lmstudio-zh-${KEY}.zip" >> "$GITHUB_OUTPUT"
+          python src/update_versions.py --entry "dist/pack-${KEY}.json" --versions versions.json
+          ls -l dist
+
+      - name: Job summary
+        shell: bash
+        run: |
+          {
+            echo "## LM Studio 汉化包 ${{ needs.prepare.outputs.app_version }}"
+            echo ""
+            python src/summary.py dist/metas "${{ steps.pack.outputs.pack_file }}"
+            echo ""
+            cat docs/versions.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/*.zip
+            dist/pack-*.json
+            versions.json
+            docs/versions.md
+
+  publish:
+    needs: [prepare, package]
+    if: needs.prepare.outputs.skip != 'true' && (github.event.inputs.publish != 'false')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.app_version }}
+          KEY: ${{ needs.prepare.outputs.app_version }}
+        shell: bash
+        run: |
+          KEY=${KEY//+/_}
+          TAG="v${VERSION}"
+          NOTES="LM Studio ${VERSION} 简体中文汉化包（工具 + 词典，不含 LM Studio 代码）。"
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "LM Studio ${VERSION} 汉化包" --notes "$NOTES"
+          gh release upload "$TAG" "dist/lmstudio-zh-${KEY}.zip" "dist/pack-${KEY}.json" --clobber
+          echo "release: $TAG"
+
+      - name: Commit versions.json
+        shell: bash
+        run: |
+          cp dist/versions.json versions.json
+          mkdir -p docs
+          cp dist/versions.md docs/versions.md 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add versions.json docs/versions.md
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "chore(release): 支持 LM Studio ${{ needs.prepare.outputs.app_version }}"
+            git push origin HEAD:main
+          fi
+
+      - name: Upload manifest to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: gh release upload "v${{ needs.prepare.outputs.app_version }}" versions.json --clobber

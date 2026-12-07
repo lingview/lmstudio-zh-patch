@@ -1,0 +1,35 @@
+name: lint
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dictionaries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate translations
+        run: python src/validate_translations.py
+
+      - name: Compile python sources
+        run: python -m compileall -q src
+
+      - name: Validate workflow yaml
+        run: |
+          python -m pip install --quiet pyyaml
+          python - <<'PY'
+          import glob, yaml
+          files = sorted(glob.glob('.github/workflows/*.yml'))
+          for f in files:
+              yaml.safe_load(open(f, encoding='utf-8'))
+              print('ok', f)
+          PY

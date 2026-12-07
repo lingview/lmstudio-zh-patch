@@ -1,0 +1,46 @@
+name: upstream-reminder
+
+on:
+  schedule:
+    # 每月 1 日和 15 日 02:00 UTC
+    - cron: '0 2 1,15 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create reminder issue when a new version might exist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          LATEST=$(python3 -c "import json;print(json.load(open('versions.json',encoding='utf-8')).get('latest') or 'unknown')")
+          EXIST=$(gh issue list --state open --search 'in:title "LM Studio 新版本检查"' --json number --jq 'length')
+          if [ "$EXIST" != "0" ]; then
+            echo "已有未关闭的检查 issue，跳过"
+            exit 0
+          fi
+          BODY=$(printf '%s\n' \
+            "LM Studio 没有公开的版本接口，这里由定时任务提醒人工确认。" \
+            "" \
+            "当前仓库已验证版本：${LATEST}" \
+            "" \
+            "检查步骤：" \
+            "1. 打开 LM Studio 的「设置 → 关于」或官网下载页，确认最新版本 tag（形如 0.4.30-1）" \
+            "2. 与 versions.json 对比" \
+            "3. 若有新版本，运行：" \
+            "" \
+            '```bash' \
+            "gh workflow run build-pack.yml -f version=0.4.30-1 -f platforms=win,mac,linux" \
+            '```' \
+            "" \
+            "4. 构建完成后在 Actions 里查看覆盖率；把新增的未翻译文案补进 translations/<版本>/ 再重跑。")
+          gh issue create --title "LM Studio 新版本检查（当前已支持 ${LATEST}）" --body "$BODY"
+          echo "已创建检查 issue"
