@@ -20,7 +20,8 @@ PLATFORMS = {
         'os_path': 'win32/x64', 'ext': 'exe', 'suffix': 'x64',
     },
     'mac': {
-        'family': 'mac', 'platform': 'darwin-arm64', 'arch': 'arm64', 'runs_on': 'macos-14',
+        'family': 'mac', 'platform': 'darwin-arm64', 'arch': 'arm64',
+        'runs_on': os.environ.get('MAC_RUNNER') or 'macos-latest',
         'os_path': 'darwin/arm64', 'ext': 'dmg', 'suffix': 'arm64',
     },
     'linux': {
