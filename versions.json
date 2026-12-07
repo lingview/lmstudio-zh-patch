@@ -1,5 +1,40 @@
 {
   "schema": 1,
-  "latest": null,
-  "versions": []
+  "latest": "0.4.29+2",
+  "versions": [
+    {
+      "version": "0.4.29+2",
+      "installer_tag": "0.4.29-2",
+      "verified_on": [
+        "darwin-arm64",
+        "linux-x64",
+        "win32-x64"
+      ],
+      "original_bundle_sha256": {
+        "darwin-arm64": "5c82304ae5aada6d772cff3a28a8bf90761d27cfcdbc89654af6343e44e82e80",
+        "linux-x64": "5c82304ae5aada6d772cff3a28a8bf90761d27cfcdbc89654af6343e44e82e80",
+        "win32-x64": "e0c371fbb4465e57dd9dc947da9d97b9947fb6bda10800b692d4f8f90e7cc710"
+      },
+      "patched_bundle_sha256": {
+        "darwin-arm64": "9330ee101490e8848ff84a55f99c5db2b1ccf5f6abfc3882a73ee1ac950373b2",
+        "linux-x64": "9330ee101490e8848ff84a55f99c5db2b1ccf5f6abfc3882a73ee1ac950373b2",
+        "win32-x64": "7868201e0043920cc94257c2795c3897f3a3b702c41f7841d122027446ef887f"
+      },
+      "i18n": {
+        "en": 1443,
+        "zh": 1456,
+        "missing": 0
+      },
+      "ui": {
+        "replaced": 2670,
+        "untranslated": 88
+      },
+      "pack": {
+        "file": "lmstudio-zh-0.4.29_2.zip",
+        "sha256": "ff1ada476e015c95f59048068a6d245456b9479223512220ac37ab4af752512a",
+        "size": 61672
+      },
+      "checked_at": "2026-12-07T12:38:15Z"
+    }
+  ]
 }
