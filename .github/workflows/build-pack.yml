@@ -155,7 +155,7 @@ jobs:
 
       - name: Syntax check
         shell: bash
-        run: node --check "$APP_ROOT/resources/app/.webpack/renderer/main_window.js"
+        run: node --check "$(python src/print_bundle.py "$APP_ROOT")"
 
       - name: Coverage scan
         shell: bash

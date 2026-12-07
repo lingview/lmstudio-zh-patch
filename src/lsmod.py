@@ -13,6 +13,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MOD_RE = re.compile(r'(?<![\w$.])(\d{2,7}):(?:function\((\w+),(\w+),(\w+)\)|\((\w+)\)=>|(\w+)=>)\{')
 
 
+def app_dir(root):
+    """返回 <root>/resources/app；macOS 为 <App>.app/Contents/Resources/app。"""
+    for name in ('resources', 'Resources'):
+        p = os.path.join(root, name, 'app')
+        if os.path.isdir(p):
+            return p
+    return None
+
+
 def normalize_root(path):
     """把 .app 或任意上层目录归一化成包含 resources/app 的根目录。"""
     if not path:
@@ -20,14 +29,14 @@ def normalize_root(path):
     path = os.path.abspath(path)
     if path.lower().endswith('.app'):
         cand = os.path.join(path, 'Contents')
-        if os.path.isdir(os.path.join(cand, 'resources', 'app')):
+        if app_dir(cand):
             return cand
-    if os.path.isdir(os.path.join(path, 'resources', 'app')):
+    if app_dir(path):
         return path
     # 向下找一层（例如解包目录对了一层）
-    for name in os.listdir(path) if os.path.isdir(path) else []:
+    for name in sorted(os.listdir(path) if os.path.isdir(path) else []):
         sub = os.path.join(path, name)
-        if os.path.isdir(os.path.join(sub, 'resources', 'app')):
+        if os.path.isdir(sub) and app_dir(sub):
             return sub
     return path
 
@@ -53,18 +62,18 @@ def find_install_dir():
         if not c:
             continue
         c = normalize_root(c)
-        if os.path.exists(os.path.join(c, 'resources', 'app', 'package.json')):
+        if app_dir(c) and os.path.exists(os.path.join(app_dir(c), 'package.json')):
             return c
     raise SystemExit('未找到 LM Studio 安装目录，请用 --install 指定')
 
 
 def bundle_path(install):
-    return os.path.join(normalize_root(install), 'resources', 'app', '.webpack', 'renderer', 'main_window.js')
+    return os.path.join(app_dir(normalize_root(install)), '.webpack', 'renderer', 'main_window.js')
 
 
 def version(install):
     try:
-        pkg = json.load(io.open(os.path.join(normalize_root(install), 'resources', 'app', 'package.json'),
+        pkg = json.load(io.open(os.path.join(app_dir(normalize_root(install)), 'package.json'),
                                 encoding='utf-8'))
         return pkg.get('version', '?')
     except Exception:
