@@ -17,6 +17,9 @@ on:
         description: 'versions.json 已存在该版本时仍重新构建'
         type: boolean
         default: false
+      mac_runner:
+        description: 'macOS runner 标签（默认 macos-latest）'
+        default: 'macos-latest'
   push:
     tags:
       - 'v*'
@@ -48,6 +51,7 @@ jobs:
           TAG_INPUT: ${{ github.event.inputs.version }}
           PLATFORMS: ${{ github.event.inputs.platforms }}
           FORCE: ${{ github.event.inputs.force }}
+          MAC_RUNNER: ${{ github.event.inputs.mac_runner }}
           REF_NAME: ${{ github.ref_name }}
         run: python3 src/prepare_matrix.py
 
