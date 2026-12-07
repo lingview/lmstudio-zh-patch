@@ -16,15 +16,13 @@ LM Studio 官方虽然内置 `简体中文 (Beta)`，但覆盖很不完整：
 
 ## 支持版本
 
-见 [docs/versions.md](docs/versions.md) 或 [versions.json](versions.json)。
+见 [docs/versions.md](docs/versions.md) 或 [versions.json](versions.json)（由 CI 自动更新）。
 
-| LM Studio | 平台 | 说明 |
-| --- | --- | --- |
-| 0.4.28+2 | win32-x64 | 已适配 |
-| 0.4.29+2 | win32-x64 / darwin-arm64 / linux-x64 | 已适配 |
+| LM Studio | 验证平台 | i18n 缺失 | 界面替换 |
+| --- | --- | --- | --- |
+| 0.4.29+2 | win32-x64 / darwin-arm64 / linux-x64 | 0 | 2670 处 |
 
-> LM Studio 每次发版都会重排打包模块 id，补丁通过动态定位语言包模块来适配，但仍需在真实安装包上验证。
-> 每个版本的构建都会记录原版与补丁后的 bundle SHA-256，应用前可比对。
+> 上表随 `versions.json` 更新；未列出的版本仍可尝试打补丁，但新文案可能未覆盖。
 
 ## 使用
 
